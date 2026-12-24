@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=4">
+<title>تسجيل الحضور</title>
+</head>
+<body>
+<main>
+<h1>تسجيل الحضور</h1>
+<div id="form">
+  <input id="name" placeholder="اكتب اسمك الثلاثي" autocomplete="off">
+  <button id="go">سجّل حضوري</button>
+</div>
+<div id="done" hidden style="text-align:center">
+  <svg class="check" viewBox="0 0 80 80"><circle cx="40" cy="40" r="36"/><path d="M24 41l11 11 22-24"/></svg>
+  <p id="who"></p>
+</div>
+<p id="msg" role="alert"></p>
+</main>
+<script src="attend-config.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+let token;
+try { token = localStorage.getItem('att'); } catch (e) {}
+if (!token) {
+  token = 't' + Date.now().toString(36) + Math.random().toString(36).slice(2);
+  try { localStorage.setItem('att', token); } catch (e) {}
+}
+$('go').onclick = async () => {
+  $('go').disabled = true; $('msg').textContent = '';
+  const r = await att({action:'sign', token, name:$('name').value, code:new URLSearchParams(location.search).get('c')});
+  $('go').disabled = false;
+  if (r.error) return $('msg').textContent = r.error;
+  $('form').hidden = true; $('done').hidden = false;
+  $('who').textContent = r.name + '، تسجّل حضورك اليوم';
+};
+</script>
+</body>
+</html>
