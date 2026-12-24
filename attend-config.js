@@ -1,4 +1,4 @@
-const ATT_URL = 'ضع_رابط_Apps_Script_مال_الحضور';
+const ATT_URL = 'https://script.google.com/macros/s/AKfycbzM7125YxSObQg48EqtI5fc236DhxH4eUaz4D0A4cAEesbifum41hMfiGnvax74hOP1/exec';
 
 async function att(data) {
   for (let t = 0; ; t++) {
