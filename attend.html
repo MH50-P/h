@@ -12,6 +12,7 @@
 <h1>تسجيل الحضور</h1>
 <div id="form">
   <input id="name" placeholder="اكتب اسمك الثلاثي" autocomplete="off">
+  <input id="pin" inputmode="numeric" maxlength="4" placeholder="الرمز الرقمي اللي جوه الباركود" autocomplete="off">
   <button id="go">سجّل حضوري</button>
 </div>
 <div id="done" hidden style="text-align:center">
@@ -29,9 +30,16 @@ if (!token) {
   token = 't' + Date.now().toString(36) + Math.random().toString(36).slice(2);
   try { localStorage.setItem('att', token); } catch (e) {}
 }
+const where = () => new Promise(done => {
+  if (!navigator.geolocation) return done(null);
+  navigator.geolocation.getCurrentPosition(
+    p => done({lat:p.coords.latitude, lng:p.coords.longitude, acc:Math.round(p.coords.accuracy)}),
+    () => done(null), {enableHighAccuracy:true, timeout:8000});
+});
 $('go').onclick = async () => {
   $('go').disabled = true; $('msg').textContent = '';
-  const r = await att({action:'sign', token, name:$('name').value, code:new URLSearchParams(location.search).get('c')});
+  const pos = await where();
+  const r = await att({action:'sign', token, pos, pin:$('pin').value.trim(), name:$('name').value, code:new URLSearchParams(location.search).get('c')});
   $('go').disabled = false;
   if (r.error) return $('msg').textContent = r.error;
   $('form').hidden = true; $('done').hidden = false;
