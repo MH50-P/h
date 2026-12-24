@@ -19,7 +19,7 @@
   <button id="pdf" class="ghost">حفظ PDF</button>
 </div>
 <p id="msg" role="alert"></p>
-<div id="out"></div>
+<div id="log"></div>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="names.js"></script>
@@ -48,14 +48,16 @@ async function load() {
   r.rows.forEach(x => {
     const w = words(x.name);
     const n = STUDENTS.find(s => !by.has(s) && same(w, words(s)));
-    if (n) by.set(n, x.time); else extra.push(x.name);
+    if (n) by.set(n, x.time); else extra.push(x);
   });
   const table = el('table');
   const add = (cells, cls) => { const tr = el('tr'); tr.append(...cells.map((c, i) => el('td', c, i === 2 ? cls : ''))); table.append(tr); };
   add(['ت','الاسم','الحالة','الوقت'], '');
   STUDENTS.forEach((n, i) => by.has(n) ? add([i + 1, n, 'حاضر', by.get(n)], 'صح') : add([i + 1, n, 'غائب', ''], 'خطأ'));
-  $('out').replaceChildren(el('h3', 'تاريخ ' + r.day + '، الحاضرون ' + by.size + '، الغائبون ' + (STUDENTS.length - by.size)), table);
-  if (extra.length) $('out').append(el('h3', 'أسماء ما تطابقت ويا الكشف (' + extra.length + '): ' + extra.join('، ')));
+  // الطلاب غير المدرجين يدخلون بالكشف كحاضرين
+  extra.forEach((x, i) => add([STUDENTS.length + i + 1, x.name + ' (غير مدرج)', 'حاضر', x.time], 'صح'));
+  $('log').replaceChildren(el('h3', 'تاريخ ' + r.day + '، الحاضرون ' + (by.size + extra.length) +
+    ' (منهم غير مدرجين ' + extra.length + ')، الغائبون ' + (STUDENTS.length - by.size)), table);
 }
 $('qrbtn').onclick = () => {
   clearInterval(qrTimer); clearInterval(listTimer);
