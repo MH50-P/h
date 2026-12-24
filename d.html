@@ -14,6 +14,9 @@
   <input id="key" type="password" placeholder="رمز الأستاذ">
   <button id="qrbtn">عرض باركود الحضور</button>
   <div id="qr"></div>
+  <div id="pin" style="text-align:center;font-size:4rem;font-weight:700;letter-spacing:14px;color:var(--gold);direction:ltr"></div>
+  <button id="spot" class="ghost">تدقيق عشوائي (3 طلاب)</button>
+  <h3 id="picked" style="text-align:center"></h3>
   <input id="day" type="date">
   <button id="load" class="ghost">عرض السجل</button>
   <button id="pdf" class="ghost">حفظ PDF</button>
@@ -31,10 +34,17 @@ const words = n => n.replace(/\(\d\)/, '').replace(/[\u064B-\u0652\u0640]/g, '')
   .replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
   .replace(/(^| )(عبد|ابو|عز|سيف|نور|زين) /g, '$1$2').trim().split(/\s+/);
 const same = (a, b) => Math.min(a.length, b.length) >= 3 && a.every((w, i) => i >= b.length || w === b[i]);
-let qrTimer, listTimer;
+const where = () => new Promise(done => {
+  if (!navigator.geolocation) return done(null);
+  navigator.geolocation.getCurrentPosition(
+    p => done({lat:p.coords.latitude, lng:p.coords.longitude, acc:Math.round(p.coords.accuracy)}),
+    () => done(null), {enableHighAccuracy:true, timeout:8000});
+});
+let qrTimer, listTimer, room, present = [];
 async function showQR() {
-  const r = await att({action:'code', key:$('key').value});
+  const r = await att({action:'code', key:$('key').value, pos:room});
   if (r.error) return $('msg').textContent = r.error;
+  $('pin').textContent = r.pin;
   const url = new URL('attend.html', location.href);
   url.searchParams.set('c', r.code);
   $('qr').replaceChildren();
@@ -48,19 +58,26 @@ async function load() {
   r.rows.forEach(x => {
     const w = words(x.name);
     const n = STUDENTS.find(s => !by.has(s) && same(w, words(s)));
-    if (n) by.set(n, x.time); else extra.push(x);
+    if (n) by.set(n, x); else extra.push(x);
   });
   const table = el('table');
-  const add = (cells, cls) => { const tr = el('tr'); tr.append(...cells.map((c, i) => el('td', c, i === 2 ? cls : ''))); table.append(tr); };
-  add(['ت','الاسم','الحالة','الوقت'], '');
-  STUDENTS.forEach((n, i) => by.has(n) ? add([i + 1, n, 'حاضر', by.get(n)], 'صح') : add([i + 1, n, 'غائب', ''], 'خطأ'));
+  const add = (cells, cls) => { const tr = el('tr'); tr.append(...cells.map((c, i) => el('td', c, i === 2 ? cls : i === 4 && c ? 'خطأ' : ''))); table.append(tr); };
+  add(['ت','الاسم','الحالة','الوقت','ملاحظة'], '');
+  STUDENTS.forEach((n, i) => by.has(n) ? add([i + 1, n, 'حاضر', by.get(n).time, by.get(n).flag], 'صح') : add([i + 1, n, 'غائب', '', ''], 'خطأ'));
   // الطلاب غير المدرجين يدخلون بالكشف كحاضرين
-  extra.forEach((x, i) => add([STUDENTS.length + i + 1, x.name + ' (غير مدرج)', 'حاضر', x.time], 'صح'));
+  extra.forEach((x, i) => add([STUDENTS.length + i + 1, x.name + ' (غير مدرج)', 'حاضر', x.time, x.flag], 'صح'));
+  present = r.rows.map(x => x.name);
   $('log').replaceChildren(el('h3', 'تاريخ ' + r.day + '، الحاضرون ' + (by.size + extra.length) +
     ' (منهم غير مدرجين ' + extra.length + ')، الغائبون ' + (STUDENTS.length - by.size)), table);
 }
-$('qrbtn').onclick = () => {
+$('spot').onclick = () => {
+  const list = [...present], out = [];
+  while (list.length && out.length < 3) out.push(list.splice(Math.floor(Math.random() * list.length), 1)[0]);
+  $('picked').textContent = out.length ? 'يرجى الوقوف: ' + out.join('، ') : 'ماكو حاضرين بعد';
+};
+$('qrbtn').onclick = async () => {
   clearInterval(qrTimer); clearInterval(listTimer);
+  room = await where();
   showQR(); qrTimer = setInterval(showQR, 30000);
   $('day').value = ''; load(); listTimer = setInterval(load, 15000);
 };
