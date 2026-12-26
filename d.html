@@ -61,7 +61,7 @@ async function load() {
     if (n) by.set(n, x); else extra.push(x);
   });
   const table = el('table');
-  const add = (cells, cls) => { const tr = el('tr'); tr.append(...cells.map((c, i) => el('td', c, i === 2 ? cls : i === 4 && c ? 'خطأ' : ''))); table.append(tr); };
+  const add = (cells, cls) => { const tr = el('tr'); tr.append(...cells.map((c, i) => el('td', c, i === 2 ? cls : i === 4 && c ? (c === 'قريب' ? 'صح' : 'خطأ') : ''))); table.append(tr); };
   add(['ت','الاسم','الحالة','الوقت','ملاحظة'], '');
   STUDENTS.forEach((n, i) => by.has(n) ? add([i + 1, n, 'حاضر', by.get(n).time, by.get(n).flag], 'صح') : add([i + 1, n, 'غائب', '', ''], 'خطأ'));
   // الطلاب غير المدرجين يدخلون بالكشف كحاضرين
