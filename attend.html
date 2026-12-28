@@ -32,23 +32,24 @@ if (!token) {
 }
 const where = () => new Promise(done => {
   if (!navigator.geolocation) return done({err:2});
-  let best, id, timer;
-  const end = err => { navigator.geolocation.clearWatch(id); clearTimeout(timer); done(best || {err}); };
+  let best, id, timer, soon;
+  const end = err => { navigator.geolocation.clearWatch(id); clearTimeout(timer); clearTimeout(soon); done(best || {err}); };
   id = navigator.geolocation.watchPosition(p => {
     const x = {lat:p.coords.latitude, lng:p.coords.longitude, acc:Math.round(p.coords.accuracy)};
     if (!best || x.acc < best.acc) best = x;
     if (best.acc <= 30) end();
+    else if (!soon) soon = setTimeout(end, 6000);
   }, e => { if (e.code === 1) end(1); }, {enableHighAccuracy:true, maximumAge:0});
   timer = setTimeout(() => end(3), 20000);
 });
 $('go').onclick = async () => {
   $('go').disabled = true; $('msg').textContent = 'جاي نحدد موقعك، انتظر شوية...';
   const pos = await where();
-  if (pos.err || pos.acc > 200) {
+  if (pos.err) {
     $('go').disabled = false;
     return $('msg').textContent = pos.err === 1
       ? 'الموقع مرفوض. اسمح للمتصفح يستخدم الموقع، وافتح الرابط بكروم أو سفاري'
-      : 'موقعك مو دقيق. شغّل GPS و«الموقع الدقيق»، وكرّب من الشباك وحاول مرة ثانية';
+      : 'ما كدرنا نحدد موقعك. شغّل خدمة الموقع بالجهاز وحاول مرة ثانية';
   }
   const r = await att({action:'sign', token, pos, pin:$('pin').value.trim(), name:$('name').value, code:new URLSearchParams(location.search).get('c')});
   $('go').disabled = false;
