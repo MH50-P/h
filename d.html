@@ -36,15 +36,21 @@ const words = n => n.replace(/\(\d\)/, '').replace(/[\u064B-\u0652\u0640]/g, '')
 const same = (a, b) => Math.min(a.length, b.length) >= 3 && a.every((w, i) => i >= b.length || w === b[i]);
 const where = () => new Promise(done => {
   if (!navigator.geolocation) return done({err:2});
-  let best, id, timer;
-  const end = err => { navigator.geolocation.clearWatch(id); clearTimeout(timer); done(best || {err}); };
+  let best, id, timer, soon;
+  const end = err => { navigator.geolocation.clearWatch(id); clearTimeout(timer); clearTimeout(soon); done(best || {err}); };
   id = navigator.geolocation.watchPosition(p => {
     const x = {lat:p.coords.latitude, lng:p.coords.longitude, acc:Math.round(p.coords.accuracy)};
     if (!best || x.acc < best.acc) best = x;
     if (best.acc <= 30) end();
+    else if (!soon) soon = setTimeout(end, 6000);
   }, e => { if (e.code === 1) end(1); }, {enableHighAccuracy:true, maximumAge:0});
   timer = setTimeout(() => end(3), 20000);
 });
+// أخضر: قريب، أحمر: بعيد أكيد، بدون لون: ما نكدر نحكم
+const near = c => {
+  const [m, acc = 0] = (c.match(/\d+/g) || []).map(Number);
+  return m === undefined ? '' : m <= 100 ? 'صح' : m - acc > 100 ? 'خطأ' : '';
+};
 let qrTimer, listTimer, room, shown, present = [];
 async function showQR() {
   const r = await att({action:'code', key:$('key').value, pos:room});
@@ -68,7 +74,7 @@ async function load() {
     if (n) by.set(n, x); else extra.push(x);
   });
   const table = el('table');
-  const add = (cells, cls) => { const tr = el('tr'); tr.append(...cells.map((c, i) => el('td', c, i === 2 ? cls : i === 4 && c && c !== 'المسافة' ? (parseInt(c) <= 100 ? 'صح' : 'خطأ') : ''))); table.append(tr); };
+  const add = (cells, cls) => { const tr = el('tr'); tr.append(...cells.map((c, i) => el('td', c, i === 2 ? cls : i === 4 && c && c !== 'المسافة' ? near(c) : ''))); table.append(tr); };
   add(['ت','الاسم','الحالة','الوقت','المسافة'], '');
   STUDENTS.forEach((n, i) => by.has(n) ? add([i + 1, n, 'حاضر', by.get(n).time, by.get(n).flag], 'صح') : add([i + 1, n, 'غائب', '', ''], 'خطأ'));
   // الطلاب غير المدرجين يدخلون بالكشف كحاضرين
@@ -86,7 +92,6 @@ $('qrbtn').onclick = async () => {
   clearInterval(qrTimer); clearInterval(listTimer);
   $('msg').textContent = 'جاي نحدد موقع القاعة...';
   room = await where();
-  if (room.err || room.acc > 100) return $('msg').textContent = 'موقعك مو دقيق. افتح الصفحة من موبايل، شغّل GPS واسمح بالموقع، وحاول مرة ثانية';
   $('msg').textContent = '';
   shown = null; showQR(); qrTimer = setInterval(showQR, 10000);
   $('day').value = ''; load(); listTimer = setInterval(load, 15000);
