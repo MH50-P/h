@@ -42,13 +42,27 @@ const where = () => new Promise(done => {
   }, e => { if (e.code === 1) end(1); }, {enableHighAccuracy:true, maximumAge:0});
   timer = setTimeout(() => end(3), 20000);
 });
+// خطوات فتح الموقع إذا كان محظور، حسب نوع الجهاز
+const unblock = () => /iPhone|iPad/.test(navigator.userAgent)
+  ? 'الموقع محظور بجهازك. افتح الإعدادات ← الخصوصية ← خدمات الموقع، وشغّله واسمح لمتصفحك، وارجع اضغط «سجّل حضوري»'
+  : /Android/.test(navigator.userAgent)
+    ? 'الموقع محظور. اضغط الأيقونة يم رابط الصفحة ← الأذونات ← الموقع ← سماح، وارجع اضغط «سجّل حضوري»'
+    : 'الموقع محظور. اضغط الأيقونة يم رابط الصفحة، واسمح بالموقع، وارجع اضغط «سجّل حضوري»';
+// نطلب الموقع أول ما تنفتح الصفحة، كل مرة
+if (navigator.geolocation) navigator.geolocation.getCurrentPosition(() => {}, e => {
+  if (e.code === 1) $('msg').textContent = unblock();
+});
+// إذا الطالب سمح بالموقع من الإعدادات، تختفي الرسالة وحدها
+if (navigator.permissions) navigator.permissions.query({name:'geolocation'}).then(s => {
+  s.onchange = () => { if (s.state === 'granted') $('msg').textContent = ''; };
+}).catch(() => {});
 $('go').onclick = async () => {
   $('go').disabled = true; $('msg').textContent = 'جاي نحدد موقعك، انتظر شوية...';
   const pos = await where();
   if (pos.err) {
     $('go').disabled = false;
     return $('msg').textContent = pos.err === 1
-      ? 'الموقع مرفوض. اسمح للمتصفح يستخدم الموقع، وافتح الرابط بكروم أو سفاري'
+      ? unblock()
       : 'ما كدرنا نحدد موقعك. شغّل خدمة الموقع بالجهاز وحاول مرة ثانية';
   }
   const r = await att({action:'sign', token, pos, pin:$('pin').value.trim(), name:$('name').value, code:new URLSearchParams(location.search).get('c')});
