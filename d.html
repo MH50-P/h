@@ -6,6 +6,24 @@
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css?v=4">
 <title>سجل الحضور</title>
+<style>
+#log{overflow-x:auto}
+.gear{width:62px;height:52px;margin:0;padding:0;background:none;border:0;border-radius:50%;--c:#7f93ad}
+.gear.on{--c:#3ed598}
+.gear:hover{box-shadow:none;transform:none}
+.gear svg{display:block;width:100%;height:100%;overflow:visible}
+.gear .big,.gear .small{fill:var(--c);transform-box:fill-box;transform-origin:center;transition:transform .7s cubic-bezier(.3,1.6,.5,1),fill .3s}
+.gear .small{fill:var(--gold)}
+.gear .hub{fill:#0b1b30;stroke:#ffffff66;stroke-width:1.5}
+.gear .mark{fill:none;stroke:var(--c);stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
+.gear:hover .big,.gear:focus-visible .big{transform:rotate(45deg)}
+.gear:hover .small,.gear:focus-visible .small{transform:rotate(-72deg)}
+.gear.busy{opacity:1;cursor:wait}
+.gear.busy .big{animation:spin 1.2s linear infinite}
+.gear.busy .small{animation:spin .75s linear infinite reverse}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media print{.gearcell{display:none}}
+</style>
 </head>
 <body>
 <main class="wide">
@@ -51,6 +69,36 @@ const near = c => {
   const [m, acc = 0] = (c.match(/\d+/g) || []).map(Number);
   return m === undefined ? '' : m <= 100 ? 'صح' : m - acc > 100 ? 'خطأ' : '';
 };
+// شكل الترس: عدد الأسنان، نصف القطر الخارجي والداخلي
+const cog = (cx, cy, teeth, out, inn) => {
+  const pts = [];
+  for (let i = 0; i < teeth; i++) [[0, inn], [.18, out], [.5, out], [.68, inn]].forEach(([f, r]) => {
+    const a = (i + f) * 2 * Math.PI / teeth;
+    pts.push((cx + r * Math.cos(a)).toFixed(1) + ',' + (cy + r * Math.sin(a)).toFixed(1));
+  });
+  return pts.join(' ');
+};
+const GEAR = '<svg viewBox="0 0 62 52" aria-hidden="true">';
+const busy = new Set();
+function gear(name, on, day, student) {
+  const b = el('button', '', 'gear' + (on ? ' on' : '') + (busy.has(name) ? ' busy' : ''));
+  const label = (on ? 'إلغاء حضور ' : 'تسجيل حضور ') + student;
+  b.title = label; b.setAttribute('aria-label', label); b.setAttribute('aria-pressed', on);
+  b.disabled = busy.has(name);
+  b.innerHTML = GEAR + '<polygon class="big" points="' + cog(26, 26, 10, 25, 19) + '"/>' +
+    '<circle class="hub" cx="26" cy="26" r="13"/>' +
+    '<path class="mark" d="' + (on ? 'M19 26l5 5 9-10' : 'M21 21l10 10M31 21l-10 10') + '"/>' +
+    '<polygon class="small" points="' + cog(52, 40, 7, 11, 7.5) + '"/><circle class="hub" cx="52" cy="40" r="3"/></svg>';
+  b.onclick = async () => {
+    if (on && !confirm('تلغي حضور ' + student + '؟')) return;
+    busy.add(name); b.disabled = true; b.classList.add('busy');
+    const r = await att({action:'set', key:$('key').value, day, name, present:!on});
+    busy.delete(name);
+    await load();
+    if (r.error) $('msg').textContent = r.error;
+  };
+  return b;
+}
 let qrTimer, listTimer, room, shown, present = [];
 async function showQR() {
   const r = await att({action:'code', key:$('key').value, pos:room});
@@ -74,11 +122,15 @@ async function load() {
     if (n) by.set(n, x); else extra.push(x);
   });
   const table = el('table');
-  const add = (cells, cls) => { const tr = el('tr'); tr.append(...cells.map((c, i) => el('td', c, i === 2 ? cls : i === 4 && c && c !== 'المسافة' ? near(c) : ''))); table.append(tr); };
-  add(['ت','الاسم','الحالة','الوقت','المسافة'], '');
-  STUDENTS.forEach((n, i) => by.has(n) ? add([i + 1, n, 'حاضر', by.get(n).time, by.get(n).flag], 'صح') : add([i + 1, n, 'غائب', '', ''], 'خطأ'));
+  const add = (cells, cls) => { const tr = el('tr'); tr.append(...cells.map((c, i) => el('td', c, i === 2 ? cls : i === 4 && c && c !== 'المسافة' ? near(c) : ''))); table.append(tr); return tr; };
+  const withGear = (tr, ...a) => { const td = el('td', '', 'gearcell'); td.append(gear(...a)); tr.append(td); };
+  add(['ت','الاسم','الحالة','الوقت','المسافة'], '').append(el('td', 'تعديل', 'gearcell'));
+  STUDENTS.forEach((n, i) => {
+    const x = by.get(n);
+    withGear(x ? add([i + 1, n, 'حاضر', x.time, x.flag], 'صح') : add([i + 1, n, 'غائب', '', ''], 'خطأ'), x ? x.name : n, !!x, r.day, n);
+  });
   // الطلاب غير المدرجين يدخلون بالكشف كحاضرين
-  extra.forEach((x, i) => add([STUDENTS.length + i + 1, x.name + ' (غير مدرج)', 'حاضر', x.time, x.flag], 'صح'));
+  extra.forEach((x, i) => withGear(add([STUDENTS.length + i + 1, x.name + ' (غير مدرج)', 'حاضر', x.time, x.flag], 'صح'), x.name, true, r.day, x.name));
   present = r.rows.map(x => x.name);
   $('log').replaceChildren(el('h3', 'تاريخ ' + r.day + '، الحاضرون ' + (by.size + extra.length) +
     ' (منهم غير مدرجين ' + extra.length + ')، الغائبون ' + (STUDENTS.length - by.size)), table);
