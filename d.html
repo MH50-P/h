@@ -45,10 +45,12 @@ const where = () => new Promise(done => {
   }, e => { if (e.code === 1) end(1); }, {enableHighAccuracy:true, maximumAge:0});
   timer = setTimeout(() => end(3), 20000);
 });
-let qrTimer, listTimer, room, present = [];
+let qrTimer, listTimer, room, shown, present = [];
 async function showQR() {
   const r = await att({action:'code', key:$('key').value, pos:room});
   if (r.error) return $('msg').textContent = r.error;
+  if (r.code === shown) return;
+  shown = r.code;
   $('pin').textContent = r.pin;
   const url = new URL('attend.html', location.href);
   url.searchParams.set('c', r.code);
@@ -86,7 +88,7 @@ $('qrbtn').onclick = async () => {
   room = await where();
   if (room.err || room.acc > 100) return $('msg').textContent = 'موقعك مو دقيق. افتح الصفحة من موبايل، شغّل GPS واسمح بالموقع، وحاول مرة ثانية';
   $('msg').textContent = '';
-  showQR(); qrTimer = setInterval(showQR, 30000);
+  shown = null; showQR(); qrTimer = setInterval(showQR, 10000);
   $('day').value = ''; load(); listTimer = setInterval(load, 15000);
 };
 $('load').onclick = () => { clearInterval(listTimer); load(); };
