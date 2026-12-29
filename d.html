@@ -30,6 +30,7 @@
 <h1>سجل الحضور، شعبة ب</h1>
 <div class="no-print">
   <input id="key" type="password" placeholder="رمز الأستاذ">
+  <select id="lec" style="width:100%;margin-top:12px;padding:13px;font:inherit;border-radius:3px 14px;border:1px solid var(--line);background:#0b1b30;color:var(--ink)"><option value="1">المحاضرة 1</option><option value="2">المحاضرة 2</option><option value="3">المحاضرة 3</option><option value="4">المحاضرة 4</option><option value="5">المحاضرة 5</option><option value="6">المحاضرة 6</option></select>
   <button id="qrbtn">عرض باركود الحضور</button>
   <div id="qr"></div>
   <div id="pin" style="text-align:center;font-size:4rem;font-weight:700;letter-spacing:14px;color:var(--gold);direction:ltr"></div>
@@ -80,7 +81,7 @@ const cog = (cx, cy, teeth, out, inn) => {
 };
 const GEAR = '<svg viewBox="0 0 62 52" aria-hidden="true">';
 const busy = new Set();
-function gear(name, on, day, student) {
+function gear(name, on, day, lec, student) {
   const b = el('button', '', 'gear' + (on ? ' on' : '') + (busy.has(name) ? ' busy' : ''));
   const label = (on ? 'إلغاء حضور ' : 'تسجيل حضور ') + student;
   b.title = label; b.setAttribute('aria-label', label); b.setAttribute('aria-pressed', on);
@@ -92,7 +93,7 @@ function gear(name, on, day, student) {
   b.onclick = async () => {
     if (on && !confirm('تلغي حضور ' + student + '؟')) return;
     busy.add(name); b.disabled = true; b.classList.add('busy');
-    const r = await att({action:'set', key:$('key').value, day, name, present:!on});
+    const r = await att({action:'set', key:$('key').value, day, lec, name, present:!on});
     busy.delete(name);
     await load();
     if (r.error) $('msg').textContent = r.error;
@@ -101,7 +102,7 @@ function gear(name, on, day, student) {
 }
 let qrTimer, listTimer, room, shown, present = [];
 async function showQR() {
-  const r = await att({action:'code', key:$('key').value, pos:room});
+  const r = await att({action:'code', key:$('key').value, lec:$('lec').value, pos:room});
   if (r.error) return $('msg').textContent = r.error;
   if (r.code === shown) return;
   shown = r.code;
@@ -112,7 +113,7 @@ async function showQR() {
   new QRCode($('qr'), {text:url.href, width:300, height:300});
 }
 async function load() {
-  const r = await att({action:'list', key:$('key').value, day:$('day').value});
+  const r = await att({action:'list', key:$('key').value, day:$('day').value, lec:$('lec').value});
   $('msg').textContent = r.error || '';
   if (r.error) return;
   const by = new Map(), extra = [];
@@ -127,12 +128,12 @@ async function load() {
   add(['ت','الاسم','الحالة','الوقت','المسافة'], '').append(el('td', 'تعديل', 'gearcell'));
   STUDENTS.forEach((n, i) => {
     const x = by.get(n);
-    withGear(x ? add([i + 1, n, 'حاضر', x.time, x.flag], 'صح') : add([i + 1, n, 'غائب', '', ''], 'خطأ'), x ? x.name : n, !!x, r.day, n);
+    withGear(x ? add([i + 1, n, 'حاضر', x.time, x.flag], 'صح') : add([i + 1, n, 'غائب', '', ''], 'خطأ'), x ? x.name : n, !!x, r.day, r.lec, n);
   });
   // الطلاب غير المدرجين يدخلون بالكشف كحاضرين
-  extra.forEach((x, i) => withGear(add([STUDENTS.length + i + 1, x.name + ' (غير مدرج)', 'حاضر', x.time, x.flag], 'صح'), x.name, true, r.day, x.name));
+  extra.forEach((x, i) => withGear(add([STUDENTS.length + i + 1, x.name + ' (غير مدرج)', 'حاضر', x.time, x.flag], 'صح'), x.name, true, r.day, r.lec, x.name));
   present = r.rows.map(x => x.name);
-  $('log').replaceChildren(el('h3', 'تاريخ ' + r.day + '، الحاضرون ' + (by.size + extra.length) +
+  $('log').replaceChildren(el('h3', 'المحاضرة ' + r.lec + '، تاريخ ' + r.day + '، الحاضرون ' + (by.size + extra.length) +
     ' (منهم غير مدرجين ' + extra.length + ')، الغائبون ' + (STUDENTS.length - by.size)), table);
 }
 $('spot').onclick = () => {
@@ -147,6 +148,12 @@ $('qrbtn').onclick = async () => {
   $('msg').textContent = '';
   shown = null; showQR(); qrTimer = setInterval(showQR, 10000);
   $('day').value = ''; load(); listTimer = setInterval(load, 15000);
+};
+// تغيير المحاضرة يبدّل الباركود والسجل
+$('lec').onchange = () => {
+  $('picked').textContent = '';
+  if (shown) { shown = null; showQR(); }
+  if ($('key').value) load();
 };
 $('load').onclick = () => { clearInterval(listTimer); load(); };
 $('pdf').onclick = () => window.print();
