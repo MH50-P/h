@@ -5,31 +5,53 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css?v=4">
-<title>تسجيل الحضور</title>
+<title>سجل الحضور</title>
+<style>
+#log{overflow-x:auto}
+.gear{width:62px;height:52px;margin:0;padding:0;background:none;border:0;border-radius:50%;--c:#7f93ad}
+.gear.on{--c:#3ed598}
+.gear:hover{box-shadow:none;transform:none}
+.gear svg{display:block;width:100%;height:100%;overflow:visible}
+.gear .big,.gear .small{fill:var(--c);transform-box:fill-box;transform-origin:center;transition:transform .7s cubic-bezier(.3,1.6,.5,1),fill .3s}
+.gear .small{fill:var(--gold)}
+.gear .hub{fill:#0b1b30;stroke:#ffffff66;stroke-width:1.5}
+.gear .mark{fill:none;stroke:var(--c);stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
+.gear:hover .big,.gear:focus-visible .big{transform:rotate(45deg)}
+.gear:hover .small,.gear:focus-visible .small{transform:rotate(-72deg)}
+.gear.busy{opacity:1;cursor:wait}
+.gear.busy .big{animation:spin 1.2s linear infinite}
+.gear.busy .small{animation:spin .75s linear infinite reverse}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media print{.gearcell{display:none}}
+</style>
 </head>
 <body>
-<main>
-<h1>تسجيل الحضور</h1>
-<div id="form">
-  <input id="name" placeholder="اكتب اسمك الثلاثي" autocomplete="off">
-  <input id="pin" inputmode="numeric" maxlength="4" placeholder="الرمز الرقمي اللي جوه الباركود" autocomplete="off">
-  <button id="go">سجّل حضوري</button>
-</div>
-<div id="done" hidden style="text-align:center">
-  <svg class="check" viewBox="0 0 80 80"><circle cx="40" cy="40" r="36"/><path d="M24 41l11 11 22-24"/></svg>
-  <p id="who"></p>
+<main class="wide">
+<h1>سجل الحضور، شعبة ج</h1>
+<div class="no-print">
+  <input id="key" type="password" placeholder="رمز الأستاذ">
+  <button id="qrbtn">عرض باركود الحضور</button>
+  <div id="qr"></div>
+  <div id="pin" style="text-align:center;font-size:4rem;font-weight:700;letter-spacing:14px;color:var(--gold);direction:ltr"></div>
+  <button id="spot" class="ghost">تدقيق عشوائي (3 طلاب)</button>
+  <h3 id="picked" style="text-align:center"></h3>
+  <input id="day" type="date">
+  <button id="load" class="ghost">عرض السجل</button>
+  <button id="pdf" class="ghost">حفظ PDF</button>
 </div>
 <p id="msg" role="alert"></p>
+<div id="log"></div>
 </main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="names.js"></script>
 <script src="attend-config.js"></script>
 <script>
 const $ = id => document.getElementById(id);
-let token;
-try { token = localStorage.getItem('att'); } catch (e) {}
-if (!token) {
-  token = 't' + Date.now().toString(36) + Math.random().toString(36).slice(2);
-  try { localStorage.setItem('att', token); } catch (e) {}
-}
+const el = (tag, text = '', cls = '') => { const e = document.createElement(tag); e.textContent = text; e.className = cls; return e; };
+const words = n => n.replace(/\(\d\)/, '').replace(/[\u064B-\u0652\u0640]/g, '')
+  .replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+  .replace(/(^| )(عبد|ابو|عز|سيف|نور|زين) /g, '$1$2').trim().split(/\s+/);
+const same = (a, b) => Math.min(a.length, b.length) >= 3 && a.every((w, i) => i >= b.length || w === b[i]);
 const where = () => new Promise(done => {
   if (!navigator.geolocation) return done({err:2});
   let best, id, timer, soon;
@@ -42,36 +64,92 @@ const where = () => new Promise(done => {
   }, e => { if (e.code === 1) end(1); }, {enableHighAccuracy:true, maximumAge:0});
   timer = setTimeout(() => end(3), 20000);
 });
-// خطوات فتح الموقع إذا كان محظور، حسب نوع الجهاز
-const unblock = () => /iPhone|iPad/.test(navigator.userAgent)
-  ? 'الموقع محظور بجهازك. افتح الإعدادات ← الخصوصية ← خدمات الموقع، وشغّله واسمح لمتصفحك، وارجع اضغط «سجّل حضوري»'
-  : /Android/.test(navigator.userAgent)
-    ? 'الموقع محظور. اضغط الأيقونة يم رابط الصفحة ← الأذونات ← الموقع ← سماح، وارجع اضغط «سجّل حضوري»'
-    : 'الموقع محظور. اضغط الأيقونة يم رابط الصفحة، واسمح بالموقع، وارجع اضغط «سجّل حضوري»';
-// نطلب الموقع أول ما تنفتح الصفحة، كل مرة
-if (navigator.geolocation) navigator.geolocation.getCurrentPosition(() => {}, e => {
-  if (e.code === 1) $('msg').textContent = unblock();
-});
-// إذا الطالب سمح بالموقع من الإعدادات، تختفي الرسالة وحدها
-if (navigator.permissions) navigator.permissions.query({name:'geolocation'}).then(s => {
-  s.onchange = () => { if (s.state === 'granted') $('msg').textContent = ''; };
-}).catch(() => {});
-$('go').onclick = async () => {
-  $('go').disabled = true; $('msg').textContent = 'جاي نحدد موقعك، انتظر شوية...';
-  const pos = await where();
-  if (pos.err) {
-    $('go').disabled = false;
-    return $('msg').textContent = pos.err === 1
-      ? unblock()
-      : 'ما كدرنا نحدد موقعك. شغّل خدمة الموقع بالجهاز وحاول مرة ثانية';
-  }
-  const r = await att({action:'sign', token, pos, pin:$('pin').value.trim(), name:$('name').value, code:new URLSearchParams(location.search).get('c')});
-  $('go').disabled = false;
-  $('msg').textContent = '';
-  if (r.error) return $('msg').textContent = r.error;
-  $('form').hidden = true; $('done').hidden = false;
-  $('who').textContent = r.name + '، تسجّل حضورك اليوم';
+// أخضر: قريب، أحمر: بعيد أكيد، بدون لون: ما نكدر نحكم
+const near = c => {
+  const [m, acc = 0] = (c.match(/\d+/g) || []).map(Number);
+  return m === undefined ? '' : m <= 100 ? 'صح' : m - acc > 100 ? 'خطأ' : '';
 };
+// شكل الترس: عدد الأسنان، نصف القطر الخارجي والداخلي
+const cog = (cx, cy, teeth, out, inn) => {
+  const pts = [];
+  for (let i = 0; i < teeth; i++) [[0, inn], [.18, out], [.5, out], [.68, inn]].forEach(([f, r]) => {
+    const a = (i + f) * 2 * Math.PI / teeth;
+    pts.push((cx + r * Math.cos(a)).toFixed(1) + ',' + (cy + r * Math.sin(a)).toFixed(1));
+  });
+  return pts.join(' ');
+};
+const GEAR = '<svg viewBox="0 0 62 52" aria-hidden="true">';
+const busy = new Set();
+function gear(name, on, day, student) {
+  const b = el('button', '', 'gear' + (on ? ' on' : '') + (busy.has(name) ? ' busy' : ''));
+  const label = (on ? 'إلغاء حضور ' : 'تسجيل حضور ') + student;
+  b.title = label; b.setAttribute('aria-label', label); b.setAttribute('aria-pressed', on);
+  b.disabled = busy.has(name);
+  b.innerHTML = GEAR + '<polygon class="big" points="' + cog(26, 26, 10, 25, 19) + '"/>' +
+    '<circle class="hub" cx="26" cy="26" r="13"/>' +
+    '<path class="mark" d="' + (on ? 'M19 26l5 5 9-10' : 'M21 21l10 10M31 21l-10 10') + '"/>' +
+    '<polygon class="small" points="' + cog(52, 40, 7, 11, 7.5) + '"/><circle class="hub" cx="52" cy="40" r="3"/></svg>';
+  b.onclick = async () => {
+    if (on && !confirm('تلغي حضور ' + student + '؟')) return;
+    busy.add(name); b.disabled = true; b.classList.add('busy');
+    const r = await att({action:'set', key:$('key').value, day, name, present:!on});
+    busy.delete(name);
+    await load();
+    if (r.error) $('msg').textContent = r.error;
+  };
+  return b;
+}
+let qrTimer, listTimer, room, shown, present = [];
+async function showQR() {
+  const r = await att({action:'code', key:$('key').value, pos:room});
+  if (r.error) return $('msg').textContent = r.error;
+  if (r.code === shown) return;
+  shown = r.code;
+  $('pin').textContent = r.pin;
+  const url = new URL('attend.html', location.href);
+  url.searchParams.set('c', r.code);
+  $('qr').replaceChildren();
+  new QRCode($('qr'), {text:url.href, width:300, height:300});
+}
+async function load() {
+  const r = await att({action:'list', key:$('key').value, day:$('day').value});
+  $('msg').textContent = r.error || '';
+  if (r.error) return;
+  const by = new Map(), extra = [];
+  r.rows.forEach(x => {
+    const w = words(x.name);
+    const n = STUDENTS.find(s => !by.has(s) && same(w, words(s)));
+    if (n) by.set(n, x); else extra.push(x);
+  });
+  const table = el('table');
+  const add = (cells, cls) => { const tr = el('tr'); tr.append(...cells.map((c, i) => el('td', c, i === 2 ? cls : i === 4 && c && c !== 'المسافة' ? near(c) : ''))); table.append(tr); return tr; };
+  const withGear = (tr, ...a) => { const td = el('td', '', 'gearcell'); td.append(gear(...a)); tr.append(td); };
+  add(['ت','الاسم','الحالة','الوقت','المسافة'], '').append(el('td', 'تعديل', 'gearcell'));
+  STUDENTS.forEach((n, i) => {
+    const x = by.get(n);
+    withGear(x ? add([i + 1, n, 'حاضر', x.time, x.flag], 'صح') : add([i + 1, n, 'غائب', '', ''], 'خطأ'), x ? x.name : n, !!x, r.day, n);
+  });
+  // الطلاب غير المدرجين يدخلون بالكشف كحاضرين
+  extra.forEach((x, i) => withGear(add([STUDENTS.length + i + 1, x.name + ' (غير مدرج)', 'حاضر', x.time, x.flag], 'صح'), x.name, true, r.day, x.name));
+  present = r.rows.map(x => x.name);
+  $('log').replaceChildren(el('h3', r.subject + '، تاريخ ' + r.day + '، الحاضرون ' + (by.size + extra.length) +
+    ' (منهم غير مدرجين ' + extra.length + ')، الغائبون ' + (STUDENTS.length - by.size)), table);
+}
+$('spot').onclick = () => {
+  const list = [...present], out = [];
+  while (list.length && out.length < 3) out.push(list.splice(Math.floor(Math.random() * list.length), 1)[0]);
+  $('picked').textContent = out.length ? 'يرجى الوقوف: ' + out.join('، ') : 'ماكو حاضرين بعد';
+};
+$('qrbtn').onclick = async () => {
+  clearInterval(qrTimer); clearInterval(listTimer);
+  $('msg').textContent = 'جاي نحدد موقع القاعة...';
+  room = await where();
+  $('msg').textContent = '';
+  shown = null; showQR(); qrTimer = setInterval(showQR, 10000);
+  $('day').value = ''; load(); listTimer = setInterval(load, 15000);
+};
+$('load').onclick = () => { clearInterval(listTimer); load(); };
+$('pdf').onclick = () => window.print();
 </script>
 </body>
 </html>
